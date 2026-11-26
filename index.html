@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@600&display=swap">
+<title>VRPSR game: vehicle routing with stochastic requests</title>
+<style>
+  /* Layout: board on the left, scores and help on the right; stacks on phones. Same tokens as the packing game. */
+  :root { --bg: #ffffff; --fg: #111827; --muted: #5f6b7a; --line: #dfe3ea; --accent: #003DA5; --accent-fg: #ffffff;
+          --surface: #f6f8fb; --bad: #c0392b; --display: "Space Grotesk", system-ui, sans-serif;
+          --body: Inter, system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #0f141c; --fg: #e8ecf2; --muted: #9aa6b6;
+          --line: #2a3443; --accent: #7aa7ff; --accent-fg: #0f141c; --surface: #161d28; --bad: #ff7b6b; color-scheme: dark; } }
+  :root[data-theme="dark"] { --bg: #0f141c; --fg: #e8ecf2; --muted: #9aa6b6; --line: #2a3443; --accent: #7aa7ff;
+          --accent-fg: #0f141c; --surface: #161d28; --bad: #ff7b6b; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: var(--body); color: var(--fg); background: var(--bg);
+         padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+         padding-block: 8px 24px; }
+  header { padding-block: 10px 4px; }
+  header h1 { margin: 0; font-family: var(--display); font-size: 24px; color: var(--accent); font-weight: 600; text-wrap: balance; }
+  header p { margin: 4px 0 0; color: var(--muted); font-size: 14px; max-width: 68ch; line-height: 1.5; }
+  main { display: flex; flex-wrap: wrap; gap: 28px; padding-block: 12px; }
+  .panel { display: flex; flex-direction: column; gap: 10px; min-width: 0; flex: 1 1 320px; max-width: 540px; }
+  canvas { display: block; max-width: 100%; }
+  #board { width: 100%; max-width: 504px; height: auto; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  select, button, input { font: inherit; font-size: 14px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px;
+                          background: var(--surface); color: var(--fg); }
+  select, button { cursor: pointer; }
+  input[type=number] { width: 7.5em; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+  button:disabled { opacity: .4; cursor: default; }
+  .stats { display: grid; grid-template-columns: auto auto; gap: 2px 14px; font-size: 14px; justify-content: start; }
+  .stats b { color: var(--accent); font-variant-numeric: tabular-nums; }
+  .label { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  #msg { min-height: 22px; font-size: 14px; color: var(--accent); }
+  .help { font-size: 13px; color: var(--muted); max-width: 60ch; line-height: 1.5; }
+  .help b { color: var(--fg); }
+  .about { font-size: 12px; color: var(--muted); max-width: 90ch; line-height: 1.5; border-top: 1px solid var(--line); padding-top: 10px; }
+  kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font-size: 12px; }
+  .pad { display: grid; grid-template-columns: repeat(3, 48px); gap: 4px; }
+  .pad button { height: 42px; padding: 0; }
+  .key { display: inline-block; width: 10px; height: 10px; margin-right: 4px; vertical-align: -1px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>VRPSR game</h1>
+  <p>The vehicle routing problem with stochastic requests, played as a game. Customers request service at random times
+     and places. Drive the vehicle onto as many requests as you can, and be back at the depot when time runs out.</p>
+</header>
+<main>
+  <div class="panel">
+    <div class="row">
+      <select id="level" aria-label="Level"></select>
+      <label class="row" style="gap:4px">Seed <input id="seed" type="number" min="1" step="1" value="1" aria-label="Seed"></label>
+      <button id="newseed" title="Next seed (N)">New seed</button>
+    </div>
+    <div class="row">
+      <select id="view" aria-label="View">
+        <option value="survey">View: Survey (zoom + minimap)</option>
+        <option value="zoom">View: Zoom</option>
+        <option value="vehicle">View: Vehicle</option>
+        <option value="world">View: World</option>
+      </select>
+      <button id="restart" title="Restart (R)">Restart</button>
+      <button id="finish" title="Return to the depot and end (E twice)">Finish</button>
+      <button id="compare" title="Show the NN-WP route (B)" disabled>Show NN-WP route</button>
+    </div>
+    <canvas id="board" width="504" height="528" aria-label="Game view"></canvas>
+    <div id="msg" role="status"></div>
+  </div>
+  <div class="panel">
+    <div class="stats">
+      <span>Served</span><b id="s-served">0</b>
+      <span>Waiting now (reachable)</span><b id="s-pending">0</b>
+      <span>Requests so far</span><b id="s-revealed">0</b>
+      <span>Time left</span><b id="s-time">-</b>
+      <span>All requests this day</span><b id="s-total">?</b>
+      <span>Nearest neighbour, preemptive (NN-WP)</span><b id="s-nnwp">-</b>
+      <span>Nearest neighbour, committed (NN-WOP)</span><b id="s-nnwop">-</b>
+    </div>
+    <div class="help">
+      <span class="key" style="background:#d6336c"></span>vehicle
+      <span class="key" style="background:#003DA5;margin-left:10px"></span>depot
+      <span class="key" style="background:#1f9d55;margin-left:10px"></span>request
+      <span class="key" style="background:#9bbfa8;margin-left:10px"></span>request too far to reach in time
+    </div>
+    <div class="pad" aria-label="Move pad">
+      <span></span><button data-act="U" title="Up">&uarr;</button><span></span>
+      <button data-act="L" title="Left">&larr;</button>
+      <button data-act="W" class="primary" title="Wait one step">&#9679;</button>
+      <button data-act="R" title="Right">&rarr;</button>
+      <span></span><button data-act="D" title="Down">&darr;</button><span></span>
+    </div>
+    <div class="help">
+      <p><b>How to play.</b> Time advances only when you act. Each key press moves the vehicle one pixel or waits one step;
+         a request is served when the vehicle reaches its pixel. Requests appear over the day, mostly in a few busy areas.
+         The bar above the board is the time left. Moves that would leave too little time to get back to the depot are
+         refused, so you cannot end the day stranded. Your score is the number of requests served.</p>
+      <p><b>Keys:</b> <kbd>&larr;</kbd><kbd>&rarr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd> move (hold to keep moving),
+         <kbd>Shift</kbd>+arrow 5 steps, <kbd>Space</kbd> wait, <kbd>Shift</kbd>+<kbd>Space</kbd> wait 10 steps,
+         <kbd>E</kbd> twice: drive back to the depot and end the day, <kbd>V</kbd> change view,
+         <kbd>R</kbd> restart, <kbd>N</kbd> next seed, <kbd>1</kbd>-<kbd>5</kbd> level, <kbd>B</kbd> show the baseline route at the end.</p>
+      <p><b>Views</b> (from the paper): Survey keeps the vehicle in the centre of a zoomed field of vision, with a minimap
+         of the whole area at the top left; it is the view on which the paper's agents did best. World shows the whole area.</p>
+      <p><b>Baselines:</b> on the same requests, NN-WP always heads to the nearest waiting request (re-chosen every step);
+         NN-WOP keeps its target until it is served. Both only choose requests that still allow a return to the depot.</p>
+    </div>
+  </div>
+</main>
+<p class="about">Game from Kullman ND, Dudorov N, Cousineau M, Mendoza JE, Goodson JC (2026) Gamifying the vehicle routing
+   problem with stochastic requests. <i>INFORMS Journal on Computing</i> 38(5):1543-1557. Survey View; instance parameters of the
+   paper's Section 6.1. This browser version is for human play; see README.md for the assumptions.</p>
+<script src="engine.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
