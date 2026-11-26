@@ -150,6 +150,23 @@
     return g;
   }
 
+  // Replay of a finished action sequence, re-stepped through the rules engine (not a separate simulation).
+  // seek(k) returns the game after the first k actions; going back restarts from t = 0 and re-steps, which is
+  // cheap (at most a few thousand steps) and keeps the engine the only source of the state.
+  class Replay {
+    constructor(inst, actions) {
+      this.inst = inst; this.actions = actions.slice(); this.game = new Game(inst);
+    }
+    get length() { return this.actions.length; }
+    get k() { return this.game.t; }
+    seek(k) {
+      k = Math.max(0, Math.min(this.length, Math.floor(k) || 0));
+      if (k < this.game.t) this.game = new Game(this.inst);
+      while (this.game.t < k) this.game.step(this.actions[this.game.t]);
+      return this.game;
+    }
+  }
+
   // Independent recount of a game's score from the instance and the action list alone (used by the tests):
   // replay the positions, then count each request whose pixel the vehicle occupies at some time >= its arrival.
   function recomputeScore(inst, actions) {
@@ -164,7 +181,7 @@
   }
 
   const api = { LEVELS, REGION_KM, HORIZON_H, MOVES, ACTIONS, rng, poisson, normal, generateInstance, Game,
-                manhattan, stepToward, nearestNeighbor, runPolicy, recomputeScore };
+                manhattan, stepToward, nearestNeighbor, runPolicy, Replay, recomputeScore };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.VRPSR = api;
 })(this);

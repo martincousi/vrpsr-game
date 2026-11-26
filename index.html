@@ -44,6 +44,20 @@
   .pad { display: grid; grid-template-columns: repeat(3, 48px); gap: 4px; }
   .pad button { height: 42px; padding: 0; }
   .key { display: inline-block; width: 10px; height: 10px; margin-right: 4px; vertical-align: -1px; }
+  .replay { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--line); border-radius: 8px;
+            padding: 8px; background: var(--surface); }
+  .replay[hidden] { display: none; }
+  .replay button { min-width: 2.6em; }
+  #rp-scrub { width: 100%; padding: 0; accent-color: var(--accent); }
+  #rp-status { font-size: 14px; font-variant-numeric: tabular-nums; }
+  .paper { font-size: 13px; }
+  .paper[hidden] { display: none; }
+  .paper table { border-collapse: collapse; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .paper th, .paper td { padding: 1px 8px 1px 0; text-align: right; vertical-align: top; }
+  .paper th:first-child, .paper td:first-child { text-align: left; }
+  .paper th { font-weight: 600; color: var(--muted); font-size: 12px; }
+  .paper td.ours { color: var(--accent); font-weight: 600; }
+  .paper p { margin: 4px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; max-width: 60ch; }
 </style>
 </head>
 <body>
@@ -69,9 +83,30 @@
       <button id="restart" title="Restart (R)">Restart</button>
       <button id="finish" title="Return to the depot and end (E twice)">Finish</button>
       <button id="compare" title="Show the NN-WP route (B)" disabled>Show NN-WP route</button>
+      <button id="replaybtn" title="Replay the routes (P); before the end of the day, ends it first">Replay</button>
     </div>
     <canvas id="board" width="504" height="528" aria-label="Game view"></canvas>
     <div id="msg" role="status"></div>
+    <div id="replay" class="replay" hidden aria-label="Replay">
+      <div class="row">
+        <select id="rp-route" aria-label="Route to replay (C)">
+          <option value="nnwp">Replay: NN-WP</option>
+          <option value="nnwop">Replay: NN-WOP</option>
+          <option value="you">Replay: your route</option>
+        </select>
+        <select id="rp-speed" aria-label="Replay speed (up and down arrows)"></select>
+        <button id="rp-close" title="Close the replay (Esc or P)">Close</button>
+      </div>
+      <div class="row">
+        <button id="rp-start" title="Back to the start (Home)">&laquo; Start</button>
+        <button id="rp-back" title="Step back (left arrow; Shift: 10 steps)">&lsaquo; Step</button>
+        <button id="rp-play" class="primary" title="Play or pause (Space)">Play</button>
+        <button id="rp-fwd" title="Step forward (right arrow; Shift: 10 steps)">Step &rsaquo;</button>
+        <button id="rp-end" title="Go to the end (End)">End &raquo;</button>
+      </div>
+      <input id="rp-scrub" type="range" min="0" max="1" step="1" value="0" aria-label="Replay time step">
+      <div><span id="rp-swatch" class="key" aria-hidden="true"></span><span id="rp-status"></span></div>
+    </div>
   </div>
   <div class="panel">
     <div class="stats">
@@ -82,6 +117,14 @@
       <span>All requests this day</span><b id="s-total">?</b>
       <span>Nearest neighbour, preemptive (NN-WP)</span><b id="s-nnwp">-</b>
       <span>Nearest neighbour, committed (NN-WOP)</span><b id="s-nnwop">-</b>
+    </div>
+    <div class="paper" id="paper" hidden>
+      <div class="label">Paper's reported averages (250 paper instances, not this seed)</div>
+      <table>
+        <thead><tr><th scope="col" id="paper-set">Method</th><th scope="col">Paper</th><th scope="col">This game, seeds 1-250</th></tr></thead>
+        <tbody id="paper-rows"></tbody>
+      </table>
+      <p id="paper-note"></p>
     </div>
     <div class="help">
       <span class="key" style="background:#d6336c"></span>vehicle
@@ -104,7 +147,12 @@
       <p><b>Keys:</b> <kbd>&larr;</kbd><kbd>&rarr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd> move (hold to keep moving),
          <kbd>Shift</kbd>+arrow 5 steps, <kbd>Space</kbd> wait, <kbd>Shift</kbd>+<kbd>Space</kbd> wait 10 steps,
          <kbd>E</kbd> twice: drive back to the depot and end the day, <kbd>V</kbd> change view,
-         <kbd>R</kbd> restart, <kbd>N</kbd> next seed, <kbd>1</kbd>-<kbd>5</kbd> level, <kbd>B</kbd> show the baseline route at the end.</p>
+         <kbd>R</kbd> restart, <kbd>N</kbd> next seed, <kbd>1</kbd>-<kbd>5</kbd> level, <kbd>B</kbd> show the baseline route at the end, <kbd>P</kbd> replay.</p>
+      <p><b>Replay</b> (once the day is over; before that, <kbd>P</kbd> twice ends the day first, since a replay of
+         the baselines shows the requests still to come): <kbd>Space</kbd> play or pause, <kbd>&larr;</kbd><kbd>&rarr;</kbd>
+         one step (<kbd>Shift</kbd>: 10), <kbd>Home</kbd>/<kbd>End</kbd> start or end, <kbd>&uarr;</kbd><kbd>&darr;</kbd>
+         speed, <kbd>C</kbd> choose the route (NN-WP, NN-WOP, yours), <kbd>V</kbd> view, <kbd>Esc</kbd> or <kbd>P</kbd> close.
+         Requests appear at their arrival time; grey: served by the route so far.</p>
       <p><b>Views</b> (from the paper): Survey keeps the vehicle in the centre of a zoomed field of vision, with a minimap
          of the whole area at the top left; it is the view on which the paper's agents did best. World shows the whole area.</p>
       <p><b>Baselines:</b> on the same requests, NN-WP always heads to the nearest waiting request (re-chosen every step);
@@ -116,6 +164,7 @@
    problem with stochastic requests. <i>INFORMS Journal on Computing</i> 38(5):1543-1557. Survey View; instance parameters of the
    paper's Section 6.1. This browser version is for human play; see README.md for the assumptions.</p>
 <script src="engine.js"></script>
+<script src="paper.js"></script>
 <script src="ui.js"></script>
 </body>
 </html>

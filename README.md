@@ -59,22 +59,100 @@ All play is by keyboard; the on-screen pad is for phones.
 | `R` / `N` | Restart / next seed |
 | `1`-`5` | Choose a level |
 | `B` | At the end, show or hide the NN-WP route over yours |
+| `P` | Open or close the replay (before the end of the day: press twice, the second press ends the day) |
+
+Replay keys (while the replay panel is open; the same actions have buttons):
+
+| Key | Action |
+| --- | --- |
+| Space or `K` | Play / pause (play at the end restarts from the start) |
+| Left / Right arrow | One step back / forward; with Shift, 10 steps |
+| Home / End | Go to the start / the end of the day |
+| Up / Down arrow (or `+` / `-`) | Faster / slower: 5, 10, 25, 50 (default), 100, 250 or 500 steps per second |
+| `C` | Next route: NN-WP, NN-WOP, your route |
+| `V` | Change view (the replay opens in the World View) |
+| `Esc` or `P` | Close the replay (the previous view comes back) |
+
+The scrubber under the buttons moves to any step (mouse, touch, or arrows when it has the focus).
 
 ## Baselines shown
 
 On the same instance: **NN-WP** (nearest neighbour with preemption) and **NN-WOP** (without preemption), the two
-nearest-neighbour benchmarks of Section 5 (p. 11). Reoptimization (MILP) policies and the perfect-information bound
-are not implemented.
+nearest-neighbour benchmarks of Section 5 (p. 11). Reoptimization (MILP) policies, the paper's learned agents and the
+perfect-information bound are not implemented, so they have no score for a given seed; their averages as reported
+in the paper are shown in a separate block (next section).
+
+## Replay
+
+Once the day is over, the replay plays back the NN-WP route, the NN-WOP route or the player's own route on the same
+day: the vehicle moves along its route, requests appear at their arrival time (green, or light green when they can
+no longer be reached in time by this vehicle), turn grey when this route serves them, and the ones still unserved at
+the end get a red outline. The status line gives the step, the time of day, the number served so far, the number
+waiting and the route's final score; the time bar shows the time left. The replay opens in the World View (the whole
+area); `V` switches to the other views, which follow the replayed vehicle.
+
+The replay is driven by the route's action sequence (the one the engine produced for the baseline, or the player's
+history), re-stepped through the rules engine (`Replay` in `engine.js`), not by a separate simulation. Its final
+score therefore equals the score shown for that route; the status line says so if it ever did not, and the tests
+check it on every level for seeds 1-250, against the engine and the independent recount.
+
+**Why only after the day.** A baseline's replay shows the requests that have not yet appeared to the player, so it
+would give away the rest of the day. The replay is available once the day is over; before that, `P` (or the Replay
+button) asks for confirmation, and the second press ends the player's day (drives back to the depot, as `E`) and
+then opens the replay. There is no way to watch a baseline and then go on playing the same day.
+
+## Paper's reported averages
+
+For the levels that correspond to a paper set (all but the warm-up level), a block "Paper's reported averages (250
+paper instances, not this seed)" lists the averages the paper reports over its own 250 simulated instances
+(Section 6.1, p. 13), and, for NN-WP and NN-WOP, this game's averages over seeds 1-250 (exact totals in `paper.js`,
+recomputed by `test/paper_test.js`). The paper's instances are not this game's seeds, so these are not values for
+the day being played. Data: `paper.js`.
+
+| Method | Set 1 | Set 2 | Set 3 | Set 4d |
+| --- | --- | --- | --- | --- |
+| Deep RL agent (categorical DQN), Survey View | 22.3 | 17.3 | 63.5 | 41.5 (trained on set 3), 62.9 (fine-tuned on 4d) |
+| Deep RL agent, Vehicle View | 21.9 | 1.9 | - | - |
+| Deep RL agent, Zoom View | 21.8 | 14.2 | - | - |
+| Deep RL agent, World View | 3.4 | - | - | - |
+| Reopt-WP (reoptimization, MILP, with preemption) | 23.7 | not shown | 57.3 | 48.7 |
+| Reopt-WOP (reoptimization, without preemption) | 21.0 | not shown | 55.9 | 48.4 |
+| NN-WP, paper | 23.5 | not shown | 59.0 | 55.9 |
+| NN-WOP, paper | 23.1 | not shown | 60.5 | 56.7 |
+| EVPI (perfect-information bound) | 27.7 | not shown | - | - |
+| NN-WP, this game, seeds 1-250 | 24.0 | 24.3 | 63.2 | 59.9 |
+| NN-WOP, this game, seeds 1-250 | 23.8 | 24.1 | 64.3 | 61.6 |
+
+Sources (page numbers of the preprint):
+
+- Set 1: Figure 5 (p. 15); all nine values are also stated in the text (p. 14).
+- Set 2: Figure 7 (p. 16) and the text (p. 16): agents only. The paper does not display the benchmarks for set 2
+  ("Because the increased resolution does not affect the benchmarks, their performance values are not displayed",
+  p. 16), trains no World agent on it, and the EVPI, although estimated for 30 expected requests (p. 13), is not
+  shown for set 2.
+- Set 3: Figure 9 (p. 18); all five values are also stated in the text (p. 17). Only the Survey agent is trained.
+  No EVPI for 100 expected requests ("Tractability issues prevent estimation of meaningful bounds", p. 13).
+- Set 4d: Figure 13 (p. 20). The body text gives none of these six values, only that fine tuning "raises the
+  expected requests served by 51.5 percent" (p. 18). The values are the numbers printed as data labels in Figure 13
+  (they are in the figure's text, not read off the bar lengths); 62.9 / 41.5 = 1.516 agrees with the 51.5 % within
+  rounding (checked in `test/paper_test.js`). Fine tuning: 10 million additional epochs on 4d instances (pp. 12-13).
+- Sets 4a, 4b and 4c (Figures 10-12) have no level here.
+
+The paper gives no per-instance values, no standard errors and no confidence intervals for these averages.
 
 ## Files
 
 | File | What |
 | --- | --- |
-| `index.html`, `ui.js` | Page and user interface (canvas drawing, keyboard input) |
-| `engine.js` | Rules engine: instance generator, game state, legal actions, step, score, baselines, independent recount. UMD module, loads in node |
-| `test/engine_test.js` | Node tests |
+| `index.html`, `ui.js` | Page and user interface (canvas drawing, keyboard input, replay player) |
+| `engine.js` | Rules engine: instance generator, game state, legal actions, step, score, baselines, replay, independent recount. UMD module, loads in node |
+| `paper.js` | The paper's reported averages per set, with sources, and this game's NN averages over seeds 1-250 |
+| `test/engine_test.js` | Node tests of the rules and baselines |
+| `test/replay_test.js` | Replay: the replayed action sequences reproduce the scores (engine and independent recount) |
+| `test/paper_test.js` | `paper.js`: structure, and this game's NN totals recomputed with the engine |
+| `test/ui_test.js` | Smoke test of `ui.js` with a stub DOM and canvas: keys, buttons, reveal rule, replay end scores |
 
-Test: `node test/engine_test.js` (node 22).
+Tests: `node test/run_all.js` runs every `test/*_test.js` (node 22, no dependencies).
 
 ## Assumptions and deviations from the paper
 
@@ -118,6 +196,9 @@ Test: `node test/engine_test.js` (node 22).
     every epoch; NN-WOP keeps it until served and chooses again only when it has no target.
 14. **Random numbers.** mulberry32 generator, Knuth's Poisson sampler, Box-Muller normals; these are not the paper's
     instances. Over seeds 1-250 (the paper also uses 250 instances), this implementation's averages are
-    NN-WP 24.0 and NN-WOP 23.8 on set 1 (paper: 23.5 and 23.1, Figure 5) and NN-WP 63.2 and NN-WOP 64.3 on set 3
-    (paper: 59.0 and 60.5, Figure 9). The set-3 values are about 4 requests higher than the paper's; the cause is not
-    known (different instances, or a detail of the paper's benchmarks not given in the text).
+    NN-WP 24.0 and NN-WOP 23.8 on set 1 (paper: 23.5 and 23.1, Figure 5), NN-WP 63.2 and NN-WOP 64.3 on set 3
+    (paper: 59.0 and 60.5, Figure 9) and NN-WP 59.9 and NN-WOP 61.6 on set 4d (paper: 55.9 and 56.7, Figure 13).
+    The 100-request values are about 4-5 requests higher than the paper's; the cause is not known (different
+    instances, or a detail of the paper's benchmarks not given in the text).
+15. **Replay** (not in the paper). Available once the day is over, or after a two-press confirmation that ends the
+    day, because a baseline's replay shows the requests still to come.
