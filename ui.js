@@ -276,6 +276,7 @@
   // ---------------------------------------------------------------- input
   const KEYDIR = { ArrowLeft: "L", ArrowRight: "R", ArrowUp: "U", ArrowDown: "D" };
   document.addEventListener("keydown", ev => {
+    if (ev.target.tagName === "A" && ev.key === "Enter") return;   // follow a focused link (site navigation)
     const el = ev.target, tag = el.tagName;
     if (tag === "SELECT" || (tag === "INPUT" && el.type !== "range") || !game || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     if (tag === "INPUT" && /^(Arrow|Home|End|Page)/.test(ev.key)) return;   // the focused scrubber moves itself
