@@ -7,16 +7,19 @@
   // Board colours are fixed (the board is its own picture, like the paper's figures) and work in both themes.
   const C = { out: "#1b2230", area: "#e6e8ec", bar: "#003DA5", barLow: "#c0392b", track: "#3a4456",
               req: "#1f9d55", far: "#9bbfa8", depot: "#003DA5", veh: "#d6336c", served: "#8a94a3",
-              missed: "#c0392b", path: "#003DA5", base: "#E69F00", wop: "#7E57C2", fov: "#5f6b7a" };
+              missed: "#c0392b", path: "#003DA5", base: "#E69F00", wop: "#CC79A7", fov: "#5f6b7a" };
   const S = 504, TOP = 24;                    // board side and height of the time-bar band, in canvas pixels
   const VIEWS = ["survey", "zoom", "vehicle", "world"];
   let level = V.LEVELS[0], seed = 1, inst = null, game = null, nnwp = null, nnwop = null;
-  let finishArmed = false, revealArmed = false, showBase = false;
+  // finishArmed: E was pressed once. showRefs: the references (both NN routes) are drawn over the board.
+  let finishArmed = false, showRefs = false;
   // Replay (rp != null while the replay panel is open): a V.Replay re-steps a route's actions through the engine.
   const SPEEDS = [5, 10, 25, 50, 100, 250, 500];                     // replay speeds, steps per second
-  const ROUTES = { nnwp: { name: "NN-WP", col: C.base, src: () => nnwp },
-                   nnwop: { name: "NN-WOP", col: C.wop, src: () => nnwop },
-                   you: { name: "Your route", col: C.path, src: () => game } };
+  // "Watch:" items, in the order of the selector: your game, then the references in the order of the stats grid.
+  const ROUTES = { you: { name: "Your game", col: C.path, src: () => game },
+                   nnwp: { name: "NN-WP", col: C.base, src: () => nnwp },
+                   nnwop: { name: "NN-WOP", col: C.wop, src: () => nnwop } };
+  const KEYS = Object.keys(ROUTES);
   let rp = null, rpSpeed = 3, rpView = null;
   const raf = typeof window.requestAnimationFrame === "function" ? f => window.requestAnimationFrame(f)
                                                                    : f => setTimeout(() => f(Date.now()), 16);
@@ -28,7 +31,7 @@
     nnwp = V.runPolicy(inst, V.nearestNeighbor(true));
     nnwop = V.runPolicy(inst, V.nearestNeighbor(false));
     closeReplay(false);
-    finishArmed = false; revealArmed = false; showBase = false;
+    finishArmed = false; showRefs = false;
     renderPaper();
     try { history.replaceState(null, "", `#level=${level.id}&seed=${seed}&view=${$("view").value}`); } catch (e) { /* file:// */ }
     flash("");
@@ -41,8 +44,8 @@
 
   // Up to n steps of action a; stops (with a reason) at the first refused one.
   function act(a, n = 1) {
-    if (game.done) return;
-    finishArmed = false; revealArmed = false;
+    if (game.done || rp) return;          // while the replay bar is open, the game waits
+    finishArmed = false;
     for (let k = 0; k < n && !game.done; k++) {
       if (!game.isLegal(a)) {
         const [x, y] = game.target(a);
@@ -57,35 +60,32 @@
 
   function driveHome() {          // shortest path to the depot (horizontal first), then wait: always legal
     while (!game.done) game.step(V.stepToward(game.pos, game.depot));
-    finishArmed = false; revealArmed = false;
+    finishArmed = false;
   }
   function finish() {
-    if (game.done) return;
-    revealArmed = false;
+    if (game.done || rp) return;
     if (!finishArmed) { finishArmed = true; flash("Press E (or Finish) again to drive back to the depot and end the day."); return; }
     driveHome();
     render();
   }
 
-  // ---------------------------------------------------------------- replay
-  // The baselines' replays show requests the player has not seen yet, so a replay opens only once the day is
-  // over; before that, P (or Replay) must be pressed twice and the second press ends the day first.
-  function replayKey() {
+  // ---------------------------------------------------------------- watch replays, show references
+  // Both work at any time, also during the day (the owner's choice for class use), although the references' routes
+  // and replays show requests still to come. Neither ends the day: closing the replay bar or hiding the references
+  // returns to the game as it was, and play goes on.
+  function watchKey() {
     if (rp) { closeReplay(true); return; }
-    if (!game.done) {
-      finishArmed = false;
-      if (!revealArmed) {
-        revealArmed = true;
-        flash("A replay shows this day's requests still to come. Press P (or Replay) again to end your day now " +
-              "(drive back to the depot) and open the replay.");
-        return;
-      }
-      driveHome();
-    }
-    openReplay("nnwp");
+    openReplay("you");
+    if (!game.done) flash("Replays of this day; your game waits. W or Esc closes the replay bar and goes back to it.");
   }
-  function openReplay(key) {
-    if (!game.done) return;
+  function refsKey() {
+    showRefs = !showRefs; finishArmed = false;
+    if (!game.done) flash(showRefs ? "Dashed: the references' whole routes on this day (they pass by requests still to come). O hides them." : "");
+    render();
+  }
+
+  // ---------------------------------------------------------------- replay
+  function openReplay(key) {            // "you" replays the moves made so far (the whole day once it is over)
     rpView = $("view").value; $("view").value = "world";              // the World View shows the whole route
     rp = { key: null, replay: null, final: 0, playing: false, acc: 0, last: null };
     $("replay").hidden = false;
@@ -94,6 +94,7 @@
   function closeReplay(draw) {
     if (!rp) return;
     rp = null; $("replay").hidden = true;
+    if (!game.done) flash("");
     if (rpView) $("view").value = rpView;
     rpView = null;
     if (draw) render();
@@ -101,6 +102,7 @@
   function setRoute(key, k) {
     const src = ROUTES[key].src();
     rp.key = key; $("rp-route").value = key;
+    $("rp-swatch").style.background = ROUTES[key].col;                // colour of the route on the board
     rp.replay = new V.Replay(inst, src.history);
     rp.final = new V.Replay(inst, src.history).seek(src.history.length).score;   // equals src.score (tested)
     $("rp-scrub").max = rp.replay.length;
@@ -125,10 +127,11 @@
     render();
     if (rp && rp.playing) raf(tick);
   }
+  function cycleView() { const s = $("view"); s.value = VIEWS[(VIEWS.indexOf(s.value) + 1) % VIEWS.length]; render(); }
   function setSpeed(i) { rpSpeed = Math.max(0, Math.min(SPEEDS.length - 1, i)); $("rp-speed").value = rpSpeed; if (rp) render(); }
-  function cycleRoute() {
-    const keys = Object.keys(ROUTES), k = rp.replay.k;
-    rpPause(); setRoute(keys[(keys.indexOf(rp.key) + 1) % keys.length], k);
+  function nextRoute(d) {          // previous (-1) / next (+1) item in "Watch:", at the same step
+    const k = rp.replay.k;
+    rpPause(); setRoute(KEYS[(KEYS.indexOf(rp.key) + d + KEYS.length) % KEYS.length], k);
   }
   function replayKeyDown(k, shift) {     // keys while the replay is open; false: not a replay key
     if (k === " " || k === "k" || k === "K") rpToggle();
@@ -136,23 +139,23 @@
     else if (k === "ArrowLeft") rpStep(shift ? -10 : -1);
     else if (k === "Home") { rpPause(); rpSeek(0); }
     else if (k === "End") { rpPause(); rpSeek(rp.replay.length); }
-    else if (k === "ArrowUp" || k === "+") setSpeed(rpSpeed + 1);
-    else if (k === "ArrowDown" || k === "-") setSpeed(rpSpeed - 1);
-    else if (k === "c" || k === "C") cycleRoute();
-    else if (k === "Escape" || k === "p" || k === "P") closeReplay(true);
+    else if (k === "ArrowUp") nextRoute(-1);
+    else if (k === "ArrowDown") nextRoute(1);
+    else if (k === "+" || k === "=") setSpeed(rpSpeed + 1);
+    else if (k === "-" || k === "_") setSpeed(rpSpeed - 1);
+    else if (k === "Escape" || k === "w" || k === "W" || k === "p" || k === "P") closeReplay(true);   // P: old key
+    else if (k === "o" || k === "O" || k === "b" || k === "B") refsKey();                             // B: old key
+    else if (k === "v" || k === "V") cycleView();         // the view of the replayed vehicle
     else return false;
     return true;
   }
   function updateReplay() {
-    const g = rp.replay.game, T = rp.replay.length, R = ROUTES[rp.key], src = R.src();
+    const g = rp.replay.game, T = rp.replay.length, src = ROUTES[rp.key].src();
     const h = x => (x * V.HORIZON_H / (inst.epochs + 1)).toFixed(1);
     $("rp-scrub").value = g.t;
-    $("rp-swatch").style.background = R.col;                          // colour of the route on the board
-    $("rp-play").textContent = rp.playing ? "Pause" : "Play";
-    $("rp-status").textContent = `${R.name}: step ${g.t} of ${T} (${h(g.t)} h of ${V.HORIZON_H} h), ` +
-      `served ${g.score}, waiting ${g.pending.length}; at the end ${rp.final}` +
-      (rp.final === src.score ? "." : ` (differs from the score ${src.score}!)`) +
-      ` Speed ${SPEEDS[rpSpeed]} steps/s.`;
+    $("rp-play").textContent = rp.playing ? "\u275A\u275A Pause" : "\u25B6 Play";
+    $("rp-status").textContent = `Step ${g.t} of ${T} \u00B7 served ${g.score} \u00B7 ${h(g.t)} h of ${V.HORIZON_H} h` +
+      ` \u00B7 waiting ${g.pending.length}` + (rp.final === src.score ? "" : ` (final ${rp.final} differs from the score ${src.score}!)`);
   }
 
   // ---------------------------------------------------------------- paper's averages for the level, if any
@@ -203,6 +206,7 @@
     const missed = q => { const s = Math.max(c, 4), d = (s - c) / 2; ctx.strokeStyle = C.missed; ctx.lineWidth = 1.5;
                           ctx.strokeRect(X(q.x) - d + 0.75, Y(q.y) - d + 0.75, s - 1.5, s - 1.5); };
     if (rp) {                // replay: the route so far, requests revealed so far (grey once served by this route)
+      if (showRefs) drawRefs(X, Y, c);
       drawPath(g.path, ROUTES[rp.key].col, [], X, Y, c);
       cell(g.depot[0], g.depot[1], C.depot, 4);                      // keep the depot visible over the route
       for (let i = 0; i < g.revealed; i++) if (g.servedAt[i] >= 0) cell(R[i].x, R[i].y, C.served, 4);
@@ -211,8 +215,9 @@
     } else if (game.done) {
       R.forEach((q, i) => { if (game.servedAt[i] >= 0) cell(q.x, q.y, C.served); else missed(q); });
       drawPath(game.path, C.path, [], X, Y, c);
-      if (showBase) drawPath(nnwp.path, C.base, [5, 4], X, Y, c);
+      if (showRefs) drawRefs(X, Y, c);
     } else {
+      if (showRefs) { drawPath(game.path, C.path, [], X, Y, c); drawRefs(X, Y, c); }
       for (const i of game.pending) cell(R[i].x, R[i].y, game.canServe(i) ? C.req : C.far);
     }
     drawVehicle(X(g.pos[0]), Y(g.pos[1]), c);
@@ -229,11 +234,17 @@
     ctx.fillStyle = C.area; ctx.fillRect(cx - hole / 2, cy - hole / 2, hole, hole);
   }
 
-  function drawPath(path, col, dash, X, Y, c) {
-    ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.5, c * 0.4); ctx.setLineDash(dash); ctx.lineJoin = "round";
+  function drawRefs(X, Y, c) {       // both reference routes, dashed, over yours (the swatches are the legend)
+    drawPath(nnwp.path, C.base, [6, 4], X, Y, c, 0);
+    drawPath(nnwop.path, C.wop, [6, 4], X, Y, c, 5);
+  }
+
+  function drawPath(path, col, dash, X, Y, c, offset = 0) {
+    ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.5, c * 0.4); ctx.setLineDash(dash); ctx.lineDashOffset = offset;
+    ctx.lineJoin = "round";
     ctx.beginPath();
     path.forEach(([x, y], k) => (k ? ctx.lineTo : ctx.moveTo).call(ctx, X(x) + c / 2, Y(y) + c / 2));
-    ctx.stroke(); ctx.setLineDash([]);
+    ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0;
   }
 
   function drawMinimap(g, F, ox, oy) {      // downscaled overview of the whole area, top-left of the board
@@ -262,15 +273,16 @@
     $("s-total").textContent = game.done ? inst.requests.length : "?";
     $("s-nnwp").textContent = nnwp.score;
     $("s-nnwop").textContent = nnwop.score;
-    $("finish").disabled = game.done;
-    $("compare").disabled = !game.done;
-    $("compare").textContent = showBase ? "Hide NN-WP route" : "Show NN-WP route";
+    $("finish").disabled = game.done || !!rp;
+    $("refs").textContent = showRefs ? "Hide references" : "Show references";
+    $("refs").title = (showRefs ? "Hide references" : "Show references") + " (O)";
+    $("watch").textContent = "Watch replays";
     if (game.done) {
       const n = inst.requests.length, best = Math.max(nnwp.score, nnwop.score);
       flash(`Day over: you served ${game.score} of ${n} requests (NN-WP ${nnwp.score}, NN-WOP ${nnwop.score})` +
-            (game.score > best ? ". You beat both baselines." : ".") + " Grey: served; red outline: missed." +
-            (rp ? "" : " P: replay the routes."));
-    } else if (game.t === 0 && !finishArmed && !revealArmed) flash("Arrow keys to move, Space to wait. Green squares are requests.");
+            (game.score > best ? ". You beat both references." : ".") + " Grey: served; red outline: missed." +
+            (rp ? "" : " W: watch replays; O: show references."));
+    } else if (game.t === 0 && !finishArmed && !rp && !showRefs) flash("Arrow keys to move, Space to wait. Green squares are requests.");
   }
 
   // ---------------------------------------------------------------- input
@@ -283,15 +295,15 @@
     if (tag === "BUTTON" && (ev.key === " " || ev.key === "Enter")) return;   // let a focused button act
     const k = ev.key, d = KEYDIR[k];
     let used = true;
-    if (rp && replayKeyDown(k, ev.shiftKey)) { /* replay key */ }
+    if (rp) used = replayKeyDown(k, ev.shiftKey);          // while the replay bar is open, keys act on it only
+    else if (k === "w" || k === "W" || k === "p" || k === "P") watchKey();      // P: the former replay key
+    else if (k === "o" || k === "O" || k === "b" || k === "B") refsKey();       // B: the former overlay key
     else if (d) act(d, ev.shiftKey ? 5 : 1);
     else if (k === " " || k === ".") act("W", ev.shiftKey ? 10 : 1);
     else if (k === "e" || k === "E") finish();
     else if (k === "r" || k === "R") newGame();
     else if (k === "n" || k === "N") setSeed(seed + 1);
-    else if (k === "v" || k === "V") { const s = $("view"); s.value = VIEWS[(VIEWS.indexOf(s.value) + 1) % VIEWS.length]; render(); }
-    else if (k === "b" || k === "B") { if (game.done) { showBase = !showBase; render(); } }
-    else if (k === "p" || k === "P") replayKey();
+    else if (k === "v" || k === "V") cycleView();
     else if (k >= "1" && k <= String(V.LEVELS.length)) setLevel(+k - 1);
     else used = false;
     if (used) ev.preventDefault();
@@ -302,8 +314,8 @@
   click($("restart"), newGame);
   click($("newseed"), () => setSeed(seed + 1));
   click($("finish"), finish);
-  click($("compare"), () => { showBase = !showBase; render(); });
-  click($("replaybtn"), replayKey);
+  click($("watch"), watchKey);
+  click($("refs"), refsKey);
   click($("rp-close"), () => closeReplay(true));
   click($("rp-play"), () => rpToggle());
   click($("rp-start"), () => { rpPause(); rpSeek(0); });
@@ -319,7 +331,7 @@
   $("view").addEventListener("change", ev => { render(); ev.target.blur(); });
 
   // ---------------------------------------------------------------- start (level, seed and view may come from the URL hash)
-  $("rp-speed").innerHTML = SPEEDS.map((v, i) => `<option value="${i}">${v} steps/s</option>`).join("");
+  $("rp-speed").innerHTML = SPEEDS.map((v, i) => `<option value="${i}">Speed: ${v} steps/s</option>`).join("");
   $("rp-speed").value = rpSpeed;
   $("level").innerHTML = V.LEVELS.map((l, k) => `<option value="${k}">${k + 1}. ${l.title}</option>`).join("");
   const h = new URLSearchParams(location.hash.slice(1));

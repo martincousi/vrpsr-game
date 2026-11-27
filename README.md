@@ -58,54 +58,67 @@ All play is by keyboard; the on-screen pad is for phones.
 | `V` | Change view (Survey, Zoom, Vehicle, World) |
 | `R` / `N` | Restart / next seed |
 | `1`-`5` | Choose a level |
-| `B` | At the end, show or hide the NN-WP route over yours |
-| `P` | Open or close the replay (before the end of the day: press twice, the second press ends the day) |
+| `W` | Watch replays: open or close the replay bar (any time; `P` also works) |
+| `O` | Show or hide the references (both NN routes, dashed, over yours; any time; `B` also works) |
 
-Replay keys (while the replay panel is open; the same actions have buttons):
+Replay keys (while the replay bar is open, keys act on the replay only; the same actions have buttons):
 
 | Key | Action |
 | --- | --- |
 | Space or `K` | Play / pause (play at the end restarts from the start) |
 | Left / Right arrow | One step back / forward; with Shift, 10 steps |
-| Home / End | Go to the start / the end of the day |
-| Up / Down arrow (or `+` / `-`) | Faster / slower: 5, 10, 25, 50 (default), 100, 250 or 500 steps per second |
-| `C` | Next route: NN-WP, NN-WOP, your route |
+| Home / End | Go to the start / the end |
+| Up / Down arrow | Previous / next item in "Watch:" (Your game, NN-WP, NN-WOP), at the same step |
+| `-` / `+` | Slower / faster: 5, 10, 25, 50 (default), 100, 250 or 500 steps per second |
 | `V` | Change view (the replay opens in the World View) |
-| `Esc` or `P` | Close the replay (the previous view comes back) |
+| `O` | Show or hide the references' whole routes under the replayed one |
+| `Esc` or `W` | Close the replay bar (the previous view and the game come back as they were) |
 
 The scrubber under the buttons moves to any step (mouse, touch, or arrows when it has the focus).
 
-## Baselines shown
+## Page layout
+
+The page follows the interface conventions shared by the games on the site (the same layout, names, keys and
+colours in every game). Left: the toolbar (level, seed, New seed, Restart), a second row with the view and Finish,
+the board, the status line, the replay bar right under it, and the board legend. Right: "Your game" (served, higher
+is better; time left; requests so far; waiting now; all requests of the day, shown at the end), "References on this
+instance" (NN-WP in orange `#E69F00`, NN-WOP in pink `#CC79A7`, the same colours in the stats swatches, the overlay
+and the replays; the player's route is navy `#003DA5`), the actions row "Watch replays" (`W`) and "Show references"
+(`O`), the touch pad, the help, and the paper's averages (collapsed). The citation is in the footer.
+
+## References shown
 
 On the same instance: **NN-WP** (nearest neighbour with preemption) and **NN-WOP** (without preemption), the two
 nearest-neighbour benchmarks of Section 5 (p. 11). Reoptimization (MILP) policies, the paper's learned agents and the
 perfect-information bound are not implemented, so they have no score for a given seed; their averages as reported
 in the paper are shown in a separate block (next section).
 
-## Replay
+## Replays
 
-Once the day is over, the replay plays back the NN-WP route, the NN-WOP route or the player's own route on the same
-day: the vehicle moves along its route, requests appear at their arrival time (green, or light green when they can
-no longer be reached in time by this vehicle), turn grey when this route serves them, and the ones still unserved at
-the end get a red outline. The status line gives the step, the time of day, the number served so far, the number
-waiting and the route's final score; the time bar shows the time left. The replay opens in the World View (the whole
-area); `V` switches to the other views, which follow the replayed vehicle.
+"Watch replays" opens the replay bar under the status line, with the controls
+`[Watch: Your game v] [⇤ Start] [← Back] [▶ Play] [Forward →] [End ⇥] [Speed v] [✕ Close]`, a scrubber and a running
+line (step k of T, served so far, time of day, requests waiting). It plays back the player's own game (the moves made
+so far, or the whole day once it is over), the NN-WP route or the NN-WOP route on the same day: the vehicle moves
+along its route, requests appear at their arrival time (green, or light green when they can no longer be reached in
+time by this vehicle), turn grey when this route serves them, and the ones still unserved at the end get a red
+outline; the time bar shows the time left. The replay opens in the World View (the
+whole area); `V` switches to the other views, which follow the replayed vehicle.
 
-The replay is driven by the route's action sequence (the one the engine produced for the baseline, or the player's
+The replay is driven by the route's action sequence (the one the engine produced for a reference, or the player's
 history), re-stepped through the rules engine (`Replay` in `engine.js`), not by a separate simulation. Its final
-score therefore equals the score shown for that route; the status line says so if it ever did not, and the tests
-check it on every level for seeds 1-250, against the engine and the independent recount.
+score therefore equals the score shown for that route in the stats grids; the running line says so if it ever did
+not, and the tests check it on every level for seeds 1-250, against the engine and the independent recount.
 
-**Why only after the day.** A baseline's replay shows the requests that have not yet appeared to the player, so it
-would give away the rest of the day. The replay is available once the day is over; before that, `P` (or the Replay
-button) asks for confirmation, and the second press ends the player's day (drives back to the depot, as `E`) and
-then opens the replay. There is no way to watch a baseline and then go on playing the same day.
+**Spoilers are allowed.** Replays and references work at any time, also during the day, with no confirmation (the
+owner's choice for class use), although the references' routes and replays show requests that have not yet appeared
+to the player. They never end the day: while the replay bar is open the game waits, and closing it (or hiding the
+references) returns to the game as it was, and play goes on. The references' scores are shown from the start.
 
 ## Paper's reported averages
 
-For the levels that correspond to a paper set (all but the warm-up level), a block "Paper's reported averages (250
-paper instances, not this seed)" lists the averages the paper reports over its own 250 simulated instances
-(Section 6.1, p. 13), and, for NN-WP and NN-WOP, this game's averages over seeds 1-250 (exact totals in `paper.js`,
+For the levels that correspond to a paper set (all but the warm-up level), a collapsed block "Paper's reported
+averages (paper instances, not this one)" under the help lists the averages the paper reports over its own 250
+simulated instances (Section 6.1, p. 13), and, for NN-WP and NN-WOP, this game's averages over seeds 1-250 (exact totals in `paper.js`,
 recomputed by `test/paper_test.js`). The paper's instances are not this game's seeds, so these are not values for
 the day being played. Data: `paper.js`.
 
@@ -150,7 +163,7 @@ The paper gives no per-instance values, no standard errors and no confidence int
 | `test/engine_test.js` | Node tests of the rules and baselines |
 | `test/replay_test.js` | Replay: the replayed action sequences reproduce the scores (engine and independent recount) |
 | `test/paper_test.js` | `paper.js`: structure, and this game's NN totals recomputed with the engine |
-| `test/ui_test.js` | Smoke test of `ui.js` with a stub DOM and canvas: keys, buttons, reveal rule, replay end scores |
+| `test/ui_test.js` | Stub-DOM test of `index.html` and `ui.js`: the shared conventions (ids, layout order, labels, keys `W` and `O`, colours), replays and references at any time without ending the day, each replay ending on the stats values |
 
 Tests: `node test/run_all.js` runs every `test/*_test.js` (node 22, no dependencies).
 
@@ -200,5 +213,5 @@ Tests: `node test/run_all.js` runs every `test/*_test.js` (node 22, no dependenc
     (paper: 59.0 and 60.5, Figure 9) and NN-WP 59.9 and NN-WOP 61.6 on set 4d (paper: 55.9 and 56.7, Figure 13).
     The 100-request values are about 4-5 requests higher than the paper's; the cause is not known (different
     instances, or a detail of the paper's benchmarks not given in the text).
-15. **Replay** (not in the paper). Available once the day is over, or after a two-press confirmation that ends the
-    day, because a baseline's replay shows the requests still to come.
+15. **Replays and references** (not in the paper). Available at any time, also during the day, although they show
+    requests still to come; they do not end the day.

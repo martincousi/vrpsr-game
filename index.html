@@ -41,17 +41,21 @@
   .help { font-size: 13px; color: var(--muted); max-width: 60ch; line-height: 1.5; }
   .help b { color: var(--fg); }
   .about { font-size: 12px; color: var(--muted); max-width: 90ch; line-height: 1.5; border-top: 1px solid var(--line); padding-top: 10px; }
+  .about p { margin: 0; }
+  .about a { color: var(--accent); }
   kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font-size: 12px; }
   .pad { display: grid; grid-template-columns: repeat(3, 48px); gap: 4px; }
   .pad button { height: 42px; padding: 0; }
-  .key { display: inline-block; width: 10px; height: 10px; margin-right: 4px; vertical-align: -1px; }
+  .sw { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; border-radius: 2px; box-sizing: border-box; }
+  .legend { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; color: var(--muted); }
   .replay { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--line); border-radius: 8px;
             padding: 8px; background: var(--surface); }
   .replay[hidden] { display: none; }
-  .replay button { min-width: 2.6em; }
-  #rp-scrub { width: 100%; padding: 0; accent-color: var(--accent); }
+    #rp-scrub { width: 100%; padding: 0; accent-color: var(--accent); }
   #rp-status { font-size: 14px; font-variant-numeric: tabular-nums; }
   .paper { font-size: 13px; }
+  .paper summary { cursor: pointer; color: var(--muted); }
+  .paper summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .paper[hidden] { display: none; }
   .paper table { border-collapse: collapse; margin-top: 4px; font-variant-numeric: tabular-nums; }
   .paper th, .paper td { padding: 1px 8px 1px 0; text-align: right; vertical-align: top; }
@@ -67,76 +71,75 @@
 </head>
 <body>
 <header>
-<nav class="crumbs" aria-label="Site"><a href="https://martincousi.github.io/">&larr; Martin Cousineau</a> &middot; <a href="https://martincousi.github.io/games/">All games</a></nav>
+  <nav class="crumbs" aria-label="Site"><a href="https://martincousi.github.io/">&larr; Martin Cousineau</a> &middot; <a href="https://martincousi.github.io/games/">All games</a></nav>
   <h1>VRPSR game</h1>
   <p>The vehicle routing problem with stochastic requests, played as a game. Customers request service at random times
-     and places. Drive the vehicle onto as many requests as you can, and be back at the depot when time runs out.</p>
+     and places. Drive the vehicle onto as many requests as you can, and be back at the depot when time runs out.
+     Your score is the number of requests served.</p>
 </header>
 <main>
   <div class="panel">
     <div class="row">
-      <select id="level" aria-label="Level"></select>
+      <select id="level" aria-label="Level (1-5)"></select>
       <label class="row" style="gap:4px">Seed <input id="seed" type="number" min="1" step="1" value="1" aria-label="Seed"></label>
       <button id="newseed" title="Next seed (N)">New seed</button>
+      <button id="restart" title="Restart (R)">Restart</button>
     </div>
     <div class="row">
-      <select id="view" aria-label="View">
+      <select id="view" aria-label="View (V)">
         <option value="survey">View: Survey (zoom + minimap)</option>
         <option value="zoom">View: Zoom</option>
         <option value="vehicle">View: Vehicle</option>
         <option value="world">View: World</option>
       </select>
-      <button id="restart" title="Restart (R)">Restart</button>
-      <button id="finish" title="Return to the depot and end (E twice)">Finish</button>
-      <button id="compare" title="Show the NN-WP route (B)" disabled>Show NN-WP route</button>
-      <button id="replaybtn" title="Replay the routes (P); before the end of the day, ends it first">Replay</button>
+      <button id="finish" title="Drive back to the depot and end the day (E twice)">Finish</button>
     </div>
     <canvas id="board" width="504" height="528" aria-label="Game view"></canvas>
     <div id="msg" role="status"></div>
-    <div id="replay" class="replay" hidden aria-label="Replay">
+    <div id="replay" class="replay" hidden role="group" aria-label="Replays">
       <div class="row">
-        <select id="rp-route" aria-label="Route to replay (C)">
-          <option value="nnwp">Replay: NN-WP</option>
-          <option value="nnwop">Replay: NN-WOP</option>
-          <option value="you">Replay: your route</option>
+        <select id="rp-route" aria-label="Watch (up and down arrows)">
+          <option value="you">Watch: Your game</option>
+          <option value="nnwp">Watch: NN-WP</option>
+          <option value="nnwop">Watch: NN-WOP</option>
         </select>
-        <select id="rp-speed" aria-label="Replay speed (up and down arrows)"></select>
-        <button id="rp-close" title="Close the replay (Esc or P)">Close</button>
+        <button id="rp-start" title="Start (Home)" aria-label="Start (Home)">&#x21E4; Start</button>
+        <button id="rp-back" title="Back one step (left arrow; Shift: 10 steps)" aria-label="Back one step (left arrow; Shift: 10 steps)">&#x2190; Back</button>
+        <button id="rp-play" class="primary" title="Play or pause (Space or K)" aria-label="Play or pause (Space or K)">&#x25B6; Play</button>
+        <button id="rp-fwd" title="Forward one step (right arrow; Shift: 10 steps)" aria-label="Forward one step (right arrow; Shift: 10 steps)">Forward &#x2192;</button>
+        <button id="rp-end" title="End (End)" aria-label="End (End)">End &#x21E5;</button>
+        <select id="rp-speed" aria-label="Speed (- and +)"></select>
+        <button id="rp-close" title="Close (Esc or W)" aria-label="Close (Esc or W)">&#x2715; Close</button>
       </div>
-      <div class="row">
-        <button id="rp-start" title="Back to the start (Home)">&laquo; Start</button>
-        <button id="rp-back" title="Step back (left arrow; Shift: 10 steps)">&lsaquo; Step</button>
-        <button id="rp-play" class="primary" title="Play or pause (Space)">Play</button>
-        <button id="rp-fwd" title="Step forward (right arrow; Shift: 10 steps)">Step &rsaquo;</button>
-        <button id="rp-end" title="Go to the end (End)">End &raquo;</button>
-      </div>
-      <input id="rp-scrub" type="range" min="0" max="1" step="1" value="0" aria-label="Replay time step">
-      <div><span id="rp-swatch" class="key" aria-hidden="true"></span><span id="rp-status"></span></div>
+      <input id="rp-scrub" type="range" min="0" max="1" step="1" value="0" aria-label="Replay step">
+      <div><span id="rp-swatch" class="sw" aria-hidden="true"></span><span id="rp-status"></span></div>
+    </div>
+    <div class="legend">
+      <span><i class="sw" style="background:#d6336c"></i>vehicle</span>
+      <span><i class="sw" style="background:#003DA5"></i>depot, your route</span>
+      <span><i class="sw" style="background:#1f9d55"></i>request</span>
+      <span><i class="sw" style="background:#9bbfa8"></i>request too far to reach in time</span>
+      <span><i class="sw" style="background:#8a94a3"></i>served</span>
+      <span><i class="sw" style="background:transparent;border:1.5px solid #c0392b"></i>missed</span>
     </div>
   </div>
   <div class="panel">
+    <div class="label">Your game</div>
     <div class="stats">
-      <span>Served</span><b id="s-served">0</b>
-      <span>Waiting now (reachable)</span><b id="s-pending">0</b>
-      <span>Requests so far</span><b id="s-revealed">0</b>
+      <span>Served (higher is better)</span><b id="s-served">0</b>
       <span>Time left</span><b id="s-time">-</b>
+      <span>Requests so far</span><b id="s-revealed">0</b>
+      <span>Waiting now (reachable)</span><b id="s-pending">0</b>
       <span>All requests this day</span><b id="s-total">?</b>
-      <span>Nearest neighbour, preemptive (NN-WP)</span><b id="s-nnwp">-</b>
-      <span>Nearest neighbour, committed (NN-WOP)</span><b id="s-nnwop">-</b>
     </div>
-    <div class="paper" id="paper" hidden>
-      <div class="label">Paper's reported averages (250 paper instances, not this seed)</div>
-      <table>
-        <thead><tr><th scope="col" id="paper-set">Method</th><th scope="col">Paper</th><th scope="col">This game, seeds 1-250</th></tr></thead>
-        <tbody id="paper-rows"></tbody>
-      </table>
-      <p id="paper-note"></p>
+    <div class="label">References on this instance</div>
+    <div class="stats">
+      <span><i class="sw" style="background:#E69F00"></i>NN-WP: nearest neighbour, preemptive</span><b id="s-nnwp">-</b>
+      <span><i class="sw" style="background:#CC79A7"></i>NN-WOP: nearest neighbour, committed</span><b id="s-nnwop">-</b>
     </div>
-    <div class="help">
-      <span class="key" style="background:#d6336c"></span>vehicle
-      <span class="key" style="background:#003DA5;margin-left:10px"></span>depot
-      <span class="key" style="background:#1f9d55;margin-left:10px"></span>request
-      <span class="key" style="background:#9bbfa8;margin-left:10px"></span>request too far to reach in time
+    <div class="row">
+      <button id="watch" title="Watch replays (W)">Watch replays</button>
+      <button id="refs" title="Show references (O)">Show references</button>
     </div>
     <div class="pad" aria-label="Move pad">
       <span></span><button data-act="U" title="Up">&uarr;</button><span></span>
@@ -146,29 +149,41 @@
       <span></span><button data-act="D" title="Down">&darr;</button><span></span>
     </div>
     <div class="help">
-      <p><b>How to play.</b> Time advances only when you act. Each key press moves the vehicle one pixel or waits one step;
-         a request is served when the vehicle reaches its pixel. Requests appear over the day, mostly in a few busy areas.
-         The bar above the board is the time left. Moves that would leave too little time to get back to the depot are
-         refused, so you cannot end the day stranded. Your score is the number of requests served.</p>
       <p><b>Keys:</b> <kbd>&larr;</kbd><kbd>&rarr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd> move (hold to keep moving),
          <kbd>Shift</kbd>+arrow 5 steps, <kbd>Space</kbd> wait, <kbd>Shift</kbd>+<kbd>Space</kbd> wait 10 steps,
          <kbd>E</kbd> twice: drive back to the depot and end the day, <kbd>V</kbd> change view,
-         <kbd>R</kbd> restart, <kbd>N</kbd> next seed, <kbd>1</kbd>-<kbd>5</kbd> level, <kbd>B</kbd> show the baseline route at the end, <kbd>P</kbd> replay.</p>
-      <p><b>Replay</b> (once the day is over; before that, <kbd>P</kbd> twice ends the day first, since a replay of
-         the baselines shows the requests still to come): <kbd>Space</kbd> play or pause, <kbd>&larr;</kbd><kbd>&rarr;</kbd>
-         one step (<kbd>Shift</kbd>: 10), <kbd>Home</kbd>/<kbd>End</kbd> start or end, <kbd>&uarr;</kbd><kbd>&darr;</kbd>
-         speed, <kbd>C</kbd> choose the route (NN-WP, NN-WOP, yours), <kbd>V</kbd> view, <kbd>Esc</kbd> or <kbd>P</kbd> close.
-         Requests appear at their arrival time; grey: served by the route so far.</p>
+         <kbd>R</kbd> restart, <kbd>N</kbd> next seed, <kbd>1</kbd>-<kbd>5</kbd> level,
+         <kbd>W</kbd> watch replays, <kbd>O</kbd> show references.
+         In the replay: <kbd>Space</kbd> or <kbd>K</kbd> play or pause, <kbd>&larr;</kbd><kbd>&rarr;</kbd> one step
+         (<kbd>Shift</kbd>: 10), <kbd>Home</kbd>/<kbd>End</kbd> start or end, <kbd>&uarr;</kbd><kbd>&darr;</kbd> previous
+         or next route, <kbd>-</kbd>/<kbd>+</kbd> slower or faster, <kbd>V</kbd> view, <kbd>Esc</kbd> or <kbd>W</kbd> close.</p>
+      <p><b>The board.</b> Time advances only when you act. Each key press moves the vehicle one pixel or waits one step;
+         a request is served when the vehicle reaches its pixel. Requests appear over the day, mostly in a few busy areas.
+         The bar above the board is the time left. Moves that would leave too little time to get back to the depot are
+         refused, so you cannot end the day stranded. In a replay, requests appear at their arrival time and turn grey
+         once served by the route watched.</p>
       <p><b>Views</b> (from the paper): Survey keeps the vehicle in the centre of a zoomed field of vision, with a minimap
          of the whole area at the top left; it is the view on which the paper's agents did best. World shows the whole area.</p>
-      <p><b>Baselines:</b> on the same requests, NN-WP always heads to the nearest waiting request (re-chosen every step);
-         NN-WOP keeps its target until it is served. Both only choose requests that still allow a return to the depot.</p>
+      <p><b>References:</b> on the same requests, NN-WP always heads to the nearest waiting request (re-chosen every step);
+         NN-WOP keeps its target until it is served. Both only choose requests that still allow a return to the depot.
+         Their routes and replays pass by requests still to come; watching them does not end your day.</p>
     </div>
+    <details class="paper" id="paper" hidden>
+      <summary>Paper's reported averages (paper instances, not this one)</summary>
+      <table>
+        <thead><tr><th scope="col" id="paper-set">Method</th><th scope="col">Paper (250 instances)</th><th scope="col">This game, seeds 1-250</th></tr></thead>
+        <tbody id="paper-rows"></tbody>
+      </table>
+      <p id="paper-note"></p>
+    </details>
   </div>
 </main>
-<p class="about">Game from Kullman ND, Dudorov N, Cousineau M, Mendoza JE, Goodson JC (2026) Gamifying the vehicle routing
-   problem with stochastic requests. <i>INFORMS Journal on Computing</i> 38(5):1543-1557. Survey View; instance parameters of the
-   paper's Section 6.1. This browser version is for human play; see README.md for the assumptions.</p>
+<footer class="about">
+  <p>Game from Kullman ND, Dudorov N, Cousineau M, Mendoza JE, Goodson JC (2026) Gamifying the vehicle routing
+     problem with stochastic requests. <i>INFORMS Journal on Computing</i> 38(5):1543-1557. Survey View; instance
+     parameters of the paper's Section 6.1. This browser version is for human play; the assumptions are listed in
+     <a href="https://github.com/martincousi/vrpsr-game/blob/main/README.md">README.md</a>.</p>
+</footer>
 <script src="engine.js"></script>
 <script src="paper.js"></script>
 <script src="ui.js"></script>
