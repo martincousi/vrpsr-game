@@ -99,7 +99,7 @@ test("conventions: ids, layout order, names and exact replay-bar labels in index
   // citation in the footer, not in the header
   const header = html.slice(html.indexOf("<header>"), html.indexOf("</header>")), footer = html.slice(html.indexOf("<footer"));
   assert.ok(/nav class="crumbs"/.test(header) && /<h1>/.test(header) && !/INFORMS/.test(header));
-  assert.ok(/Kullman ND.*INFORMS Journal on Computing/s.test(footer) && /README\.md/.test(footer));
+  assert.ok(/Kullman ND.*INFORMS Journal on Computing/s.test(footer) && !/README/.test(html));
 });
 
 test("conventions: colours of the player's route and the references in ui.js", () => {
